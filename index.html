@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MatrixBase · On-Chain Matrix Calculator</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Clash+Display:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.1/ethers.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #f7f3ee;
+      --surface:  #ede8e0;
+      --card:     #ffffff;
+      --card2:    #faf8f5;
+      --border:   #d4ccc0;
+      --ink:      #1a1612;
+      --muted:    #8a8070;
+      --accent:   #2d6a4f;
+      --accent2:  #e76f51;
+      --accent3:  #264653;
+      --yellow:   #e9c46a;
+      --glow-g:   rgba(45,106,79,.15);
+      --glow-o:   rgba(231,111,81,.15);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Space Grotesk', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Paper texture ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Crect width='6' height='6' fill='%23f7f3ee'/%3E%3Ccircle cx='1' cy='1' r='.6' fill='%23d4ccc0' opacity='.3'/%3E%3C/svg%3E");
+    }
+
+    /* ── Top bar ── */
+    .top-bar {
+      position: fixed; top: 0; left: 0; right: 0; height: 4px; z-index: 100;
+      background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent3));
+    }
+
+    /* ── Layout ── */
+    .wrap {
+      position: relative; z-index: 1;
+      max-width: 780px; margin: 0 auto;
+      padding: 52px 20px 100px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center; margin-bottom: 40px;
+      animation: fadeDown .65s cubic-bezier(.22,1,.36,1) both;
+    }
+
+    .logo-wrap {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 76px; height: 76px;
+      background: var(--ink); border-radius: 18px;
+      margin-bottom: 18px;
+      box-shadow: 4px 4px 0 var(--accent);
+    }
+    .logo-wrap svg { width: 36px; height: 36px; }
+
+    h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: clamp(2rem, 7vw, 3rem);
+      letter-spacing: -1.5px; line-height: 1;
+    }
+    h1 em { font-style: normal; color: var(--accent); }
+
+    .tagline {
+      margin-top: 9px; font-size: .72rem; letter-spacing: .18em;
+      text-transform: uppercase; color: var(--muted); font-weight: 500;
+    }
+
+    .base-badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      margin-top: 14px;
+      background: var(--ink); color: var(--bg);
+      border-radius: 4px; padding: 5px 16px;
+      font-size: .65rem; letter-spacing: .1em;
+      text-transform: uppercase; font-weight: 600;
+    }
+    .base-badge::before {
+      content: ''; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent); animation: blink 2s ease-in-out infinite;
+    }
+
+    /* ── Wallet Bar ── */
+    .wallet-bar {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--card); border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 12px 18px; margin-bottom: 10px;
+      box-shadow: 3px 3px 0 var(--border);
+      animation: fadeUp .55s .1s cubic-bezier(.22,1,.36,1) both;
+    }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--border); flex-shrink: 0; transition: all .4s;
+    }
+    .status-dot.on {
+      background: var(--accent); box-shadow: 0 0 8px var(--accent);
+      animation: blink 2s ease-in-out infinite;
+    }
+
+    .wallet-info { flex: 1; min-width: 0; }
+    .wallet-label { font-size: .6rem; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; margin-bottom: 2px; }
+    .wallet-addr {
+      font-size: .72rem; color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: color .3s;
+    }
+    .wallet-addr.connected { color: var(--accent); font-weight: 600; }
+
+    #connectBtn {
+      flex-shrink: 0; background: var(--ink); color: var(--bg);
+      border: none; border-radius: 8px; padding: 9px 18px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: .75rem; font-weight: 700;
+      cursor: pointer; transition: all .18s; white-space: nowrap;
+      box-shadow: 2px 2px 0 var(--accent);
+    }
+    #connectBtn:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 var(--accent); }
+    #connectBtn:active { transform: translate(1px,1px); box-shadow: 1px 1px 0 var(--accent); }
+    #connectBtn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    /* ── Sign Panel ── */
+    .sign-panel {
+      display: none; background: var(--card);
+      border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 16px 18px; margin-bottom: 20px;
+      box-shadow: 3px 3px 0 var(--border);
+    }
+    .sign-panel.visible { display: block; animation: fadeUp .4s cubic-bezier(.22,1,.36,1) both; }
+
+    .sign-title {
+      font-size: .6rem; letter-spacing: .14em; text-transform: uppercase;
+      color: var(--muted); font-weight: 600; margin-bottom: 10px;
+    }
+
+    #signBtn {
+      width: 100%; background: transparent;
+      border: 1.5px solid var(--accent); border-radius: 8px;
+      color: var(--accent); font-family: 'Space Grotesk', sans-serif;
+      font-size: .8rem; font-weight: 700; padding: 10px;
+      cursor: pointer; transition: all .2s; margin-bottom: 12px;
+    }
+    #signBtn:hover { background: var(--accent); color: #fff; }
+    #signBtn:disabled { opacity: .5; cursor: not-allowed; }
+
+    .sig-box {
+      display: none; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px;
+    }
+    .sig-box.visible { display: block; animation: popIn .4s cubic-bezier(.34,1.56,.64,1) both; }
+
+    .sig-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    .sig-row:last-child { margin-bottom: 0; }
+    .sig-key { font-size: .58rem; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; white-space: nowrap; padding-top: 2px; min-width: 50px; font-weight: 600; }
+    .sig-val { font-size: .65rem; color: var(--accent); word-break: break-all; line-height: 1.6; flex: 1; font-family: 'JetBrains Mono', monospace; }
+    .sig-val.hash { color: var(--accent2); }
+
+    .copy-btn {
+      flex-shrink: 0; background: var(--card);
+      border: 1px solid var(--border); border-radius: 5px;
+      color: var(--muted); font-family: 'Space Grotesk', sans-serif;
+      font-size: .6rem; font-weight: 600;
+      padding: 3px 7px; cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .copy-btn:hover { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    .basescan-verify-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      margin-top: 10px; width: 100%; justify-content: center;
+      background: rgba(45,106,79,.06); border: 1px solid rgba(45,106,79,.2);
+      border-radius: 7px; padding: 8px;
+      font-size: .68rem; font-weight: 600; color: var(--accent);
+      text-decoration: none; transition: all .2s;
+    }
+    .basescan-verify-link:hover { background: rgba(45,106,79,.12); }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 26px 24px;
+      box-shadow: 4px 4px 0 var(--border);
+      margin-bottom: 16px; position: relative;
+    }
+    .card-anim { animation: fadeUp .55s .2s cubic-bezier(.22,1,.36,1) both; }
+
+    .card-title {
+      font-weight: 700; font-size: 1rem; margin-bottom: 20px;
+      display: flex; align-items: center; gap: 10px; color: var(--ink);
+    }
+    .card-icon {
+      width: 32px; height: 32px;
+      background: var(--ink); border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-icon svg { width: 16px; height: 16px; }
+
+    /* ── Operation Tabs ── */
+    .op-tabs {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px;
+    }
+    .op-tab {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 8px; padding: 8px 14px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: .75rem; font-weight: 600;
+      cursor: pointer; transition: all .18s; color: var(--muted);
+    }
+    .op-tab:hover { border-color: var(--accent); color: var(--accent); }
+    .op-tab.active {
+      background: var(--ink); color: #fff;
+      border-color: var(--ink);
+      box-shadow: 2px 2px 0 var(--accent);
+    }
+
+    /* ── Size selector ── */
+    .size-row {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .size-label { font-size: .62rem; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+    .size-input {
+      width: 56px; background: var(--surface);
+      border: 1.5px solid var(--border); border-radius: 7px;
+      color: var(--ink); font-family: 'JetBrains Mono', monospace;
+      font-size: .9rem; padding: 6px 10px; outline: none;
+      text-align: center; transition: border-color .2s;
+      -moz-appearance: textfield;
+    }
+    .size-input::-webkit-outer-spin-button,
+    .size-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    .size-input:focus { border-color: var(--accent); }
+
+    .size-x { font-size: .8rem; color: var(--muted); font-weight: 700; }
+
+    .apply-size-btn {
+      background: var(--accent); color: #fff;
+      border: none; border-radius: 7px; padding: 7px 14px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: .72rem; font-weight: 700;
+      cursor: pointer; transition: all .18s;
+      box-shadow: 2px 2px 0 rgba(45,106,79,.3);
+    }
+    .apply-size-btn:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 rgba(45,106,79,.3); }
+
+    /* ── Matrix Grid ── */
+    .matrices-area {
+      display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;
+    }
+
+    .matrix-block { flex: 1; min-width: 200px; }
+    .matrix-block-label {
+      font-size: .62rem; color: var(--muted); text-transform: uppercase;
+      letter-spacing: .12em; font-weight: 600; margin-bottom: 8px;
+    }
+
+    .matrix-grid-wrap {
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    .bracket {
+      font-size: 3rem; color: var(--accent); line-height: 1;
+      font-weight: 300; font-family: 'JetBrains Mono', monospace;
+    }
+
+    .matrix-grid {
+      display: grid; gap: 5px;
+    }
+
+    .cell {
+      width: 54px; height: 42px;
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 6px; color: var(--ink);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .85rem; text-align: center; outline: none;
+      transition: border-color .2s, box-shadow .2s;
+      -moz-appearance: textfield;
+    }
+    .cell::-webkit-outer-spin-button,
+    .cell::-webkit-inner-spin-button { -webkit-appearance: none; }
+    .cell:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--glow-g); }
+
+    /* ── Op symbol ── */
+    .op-symbol {
+      font-size: 2rem; color: var(--accent2); font-weight: 700;
+      align-self: center; padding: 0 4px;
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    /* ── Scalar input ── */
+    .scalar-wrap { margin-top: 14px; display: none; }
+    .scalar-wrap.visible { display: flex; align-items: center; gap: 10px; }
+    .scalar-input {
+      width: 100px; background: var(--surface);
+      border: 1.5px solid var(--border); border-radius: 7px;
+      color: var(--ink); font-family: 'JetBrains Mono', monospace;
+      font-size: 1rem; padding: 8px 12px; outline: none;
+      transition: border-color .2s;
+      -moz-appearance: textfield;
+    }
+    .scalar-input::-webkit-outer-spin-button,
+    .scalar-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    .scalar-input:focus { border-color: var(--accent); }
+
+    /* ── Divider ── */
+    .op-divider {
+      height: 1.5px; background: var(--border); margin: 20px 0;
+    }
+
+    /* ── Calculate Button ── */
+    #calcBtn {
+      width: 100%;
+      background: var(--ink); color: #fff;
+      border: none; border-radius: 10px; padding: 17px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: .95rem; font-weight: 700;
+      letter-spacing: .04em; cursor: pointer; transition: all .18s;
+      box-shadow: 4px 4px 0 var(--accent);
+    }
+    #calcBtn:hover { transform: translate(-2px,-2px); box-shadow: 6px 6px 0 var(--accent); }
+    #calcBtn:active { transform: translate(1px,1px); box-shadow: 2px 2px 0 var(--accent); }
+    #calcBtn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    .btn-inner { display: flex; align-items: center; justify-content: center; gap: 10px; }
+
+    /* ── Result Card ── */
+    #resultCard { display: none; animation: popIn .5s cubic-bezier(.34,1.56,.64,1) both; }
+
+    .result-header {
+      font-weight: 700; font-size: .85rem; color: var(--accent);
+      text-transform: uppercase; letter-spacing: .1em; margin-bottom: 18px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .result-header::before {
+      content: ''; width: 8px; height: 8px; border-radius: 2px;
+      background: var(--accent);
+    }
+
+    /* Result matrix */
+    .result-matrix-wrap {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 20px; overflow-x: auto;
+    }
+
+    .result-bracket {
+      font-size: 3.5rem; color: var(--accent2); line-height: 1;
+      font-weight: 300; font-family: 'JetBrains Mono', monospace;
+      flex-shrink: 0;
+    }
+
+    .result-grid {
+      display: grid; gap: 5px;
+    }
+
+    .result-cell {
+      min-width: 70px; height: 44px;
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 6px; color: var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .88rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 8px;
+    }
+
+    /* Scalar result */
+    .scalar-result {
+      background: var(--ink); border-radius: 12px; padding: 24px;
+      text-align: center; margin-bottom: 18px;
+      position: relative; overflow: hidden;
+    }
+    .scalar-result::before {
+      content: attr(data-op);
+      position: absolute; right: -10px; bottom: -15px;
+      font-size: 7rem; color: rgba(255,255,255,.04);
+      font-weight: 700; line-height: 1; pointer-events: none;
+    }
+    .scalar-label { font-size: .6rem; color: rgba(255,255,255,.4); text-transform: uppercase; letter-spacing: .18em; font-weight: 600; margin-bottom: 6px; }
+    .scalar-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: clamp(2rem, 8vw, 3.5rem);
+      color: var(--yellow); font-weight: 700; line-height: 1;
+    }
+    .scalar-sub { font-size: .75rem; color: rgba(255,255,255,.3); margin-top: 6px; }
+
+    /* ── Steps ── */
+    .steps-section {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 18px;
+    }
+    .steps-title {
+      font-size: .62rem; color: var(--muted); text-transform: uppercase;
+      letter-spacing: .12em; font-weight: 600; margin-bottom: 14px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .steps-title::before { content: '∑'; font-size: 1rem; color: var(--accent); }
+
+    .step-item {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 14px; margin-bottom: 8px;
+      font-size: .8rem; line-height: 1.7;
+    }
+    .step-item:last-child { margin-bottom: 0; }
+    .step-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; background: var(--accent); color: #fff;
+      border-radius: 50%; font-size: .6rem; font-weight: 700;
+      margin-right: 8px; flex-shrink: 0; vertical-align: middle;
+    }
+    .step-math {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .78rem; color: var(--accent2);
+      background: rgba(231,111,81,.06); border-radius: 4px;
+      padding: 2px 6px; display: inline;
+    }
+
+    /* TX badge */
+    .tx-badge {
+      display: none; margin-top: 12px;
+      background: rgba(45,106,79,.06); border: 1px solid rgba(45,106,79,.2);
+      border-radius: 8px; padding: 10px 14px;
+      font-size: .68rem; color: var(--accent);
+      word-break: break-all; line-height: 1.6;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .tx-badge a { color: var(--accent); text-decoration: underline; }
+
+    /* ── Owner ── */
+    .owner-section {
+      background: var(--card); border: 1.5px solid var(--border);
+      border-radius: 12px; padding: 16px 18px;
+      box-shadow: 3px 3px 0 var(--border);
+      animation: fadeUp .55s .35s cubic-bezier(.22,1,.36,1) both;
+    }
+    .owner-row { display: flex; align-items: flex-start; gap: 12px; }
+    .owner-icon {
+      width: 34px; height: 34px; flex-shrink: 0;
+      background: var(--ink); border-radius: 8px;
+      display: flex; align-items: center; justify-content: center; font-size: .9rem;
+    }
+    .owner-text .ok { font-size: .58rem; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+    .owner-text .ov { font-size: .7rem; color: var(--accent); word-break: break-all; margin-top: 3px; font-family: 'JetBrains Mono', monospace; }
+    .basescan-link {
+      display: inline-block; margin-top: 8px;
+      font-size: .65rem; font-weight: 600; color: var(--accent);
+      text-decoration: none; border: 1px solid rgba(45,106,79,.25);
+      border-radius: 5px; padding: 3px 9px; transition: all .15s;
+    }
+    .basescan-link:hover { background: rgba(45,106,79,.08); }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center; margin-top: 40px;
+      font-size: .62rem; color: var(--muted);
+      letter-spacing: .1em; text-transform: uppercase; font-weight: 500;
+      animation: fadeUp .55s .5s cubic-bezier(.22,1,.36,1) both;
+    }
+    footer span { color: var(--accent); }
+
+    /* ── Spinner ── */
+    .spinner {
+      display: inline-block; width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.3); border-top-color: #fff;
+      border-radius: 50%; animation: spin .6s linear infinite;
+    }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 26px; left: 50%;
+      transform: translateX(-50%) translateY(60px);
+      background: var(--ink); color: #fff;
+      border-radius: 8px; padding: 10px 20px;
+      font-size: .75rem; font-weight: 600;
+      z-index: 999; opacity: 0;
+      transition: transform .32s cubic-bezier(.22,1,.36,1), opacity .3s;
+      white-space: nowrap; pointer-events: none;
+      box-shadow: 3px 3px 0 var(--accent);
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    #toast.error   { box-shadow: 3px 3px 0 var(--accent2); }
+    #toast.success { box-shadow: 3px 3px 0 var(--accent); }
+
+    /* ── Animations ── */
+    @keyframes fadeDown { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:none} }
+    @keyframes fadeUp   { from{opacity:0;transform:translateY(16px)}  to{opacity:1;transform:none} }
+    @keyframes popIn    { from{opacity:0;transform:scale(.94)}         to{opacity:1;transform:none} }
+    @keyframes spin     { to{transform:rotate(360deg)} }
+    @keyframes blink    { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    @media(max-width:540px){
+      .card { padding: 18px 14px; }
+      .cell { width: 44px; height: 36px; font-size: .75rem; }
+      .op-tabs { gap: 4px; }
+      .op-tab { padding: 6px 10px; font-size: .7rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="top-bar"></div>
+
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">
+        <rect x="3" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+        <rect x="14" y="14" width="7" height="7" rx="1"/>
+      </svg>
+    </div>
+    <h1>Matrix<em>Base</em></h1>
+    <p class="tagline">On-Chain Matrix Calculator · Any Size</p>
+    <div class="base-badge">Base Blockchain · Mathematics</div>
+  </header>
+
+  <!-- Wallet -->
+  <div class="wallet-bar">
+    <div class="status-dot" id="dot"></div>
+    <div class="wallet-info">
+      <div class="wallet-label">Wallet</div>
+      <div class="wallet-addr" id="walletAddr">Not connected</div>
+    </div>
+    <button id="connectBtn" onclick="connectWallet()">Connect Wallet</button>
+  </div>
+
+  <!-- Sign Panel -->
+  <div class="sign-panel" id="signPanel">
+    <div class="sign-title">✍️ Prove Ownership · Sign a Message</div>
+    <button id="signBtn" onclick="signOwnership()">Sign Message with My Wallet</button>
+    <div class="sig-box" id="sigBox">
+      <div class="sig-row">
+        <span class="sig-key">Message</span>
+        <span class="sig-val" id="sigMessage"></span>
+      </div>
+      <div class="sig-row">
+        <span class="sig-key">Wallet</span>
+        <span class="sig-val" id="sigWallet"></span>
+        <button class="copy-btn" onclick="copyText('sigWallet')">Copy</button>
+      </div>
+      <div class="sig-row">
+        <span class="sig-key">Sig Hash</span>
+        <span class="sig-val hash" id="sigHash"></span>
+        <button class="copy-btn" onclick="copyText('sigHash')">Copy</button>
+      </div>
+      <a class="basescan-verify-link" id="bsVerifyLink" href="#" target="_blank" rel="noopener">
+        🔍 Verify Signature on Basescan ↗
+      </a>
+    </div>
+  </div>
+
+  <!-- Calculator Card -->
+  <div class="card card-anim">
+    <div class="card-title">
+      <div class="card-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round">
+          <path d="M12 2v20M2 12h20"/>
+        </svg>
+      </div>
+      Matrix Operations
+    </div>
+
+    <!-- Operation Tabs -->
+    <div class="op-tabs">
+      <button class="op-tab active" onclick="setOp('add')"      id="tab-add">➕ Addition</button>
+      <button class="op-tab"        onclick="setOp('sub')"      id="tab-sub">➖ Subtraction</button>
+      <button class="op-tab"        onclick="setOp('mul')"      id="tab-mul">✖️ Multiplication</button>
+      <button class="op-tab"        onclick="setOp('det')"      id="tab-det">|A| Determinant</button>
+      <button class="op-tab"        onclick="setOp('inv')"      id="tab-inv">A⁻¹ Inverse</button>
+      <button class="op-tab"        onclick="setOp('transpose')" id="tab-transpose">Aᵀ Transpose</button>
+      <button class="op-tab"        onclick="setOp('eigen')"    id="tab-eigen">λ Eigenvalues</button>
+    </div>
+
+    <!-- Matrix Size -->
+    <div class="size-row">
+      <span class="size-label">Matrix A Size:</span>
+      <input type="number" class="size-input" id="rowsA" value="3" min="1" max="6"/>
+      <span class="size-x">×</span>
+      <input type="number" class="size-input" id="colsA" value="3" min="1" max="6"/>
+      <span class="size-label" id="sizeB-label" style="margin-left:12px;">Matrix B Size:</span>
+      <input type="number" class="size-input" id="rowsB" value="3" min="1" max="6"/>
+      <span class="size-x" id="sizeB-x">×</span>
+      <input type="number" class="size-input" id="colsB" value="3" min="1" max="6"/>
+      <button class="apply-size-btn" onclick="buildMatrices()">Apply</button>
+    </div>
+
+    <div id="opNote" style="font-size:.72rem;color:var(--muted);margin-bottom:14px;font-style:italic;"></div>
+
+    <!-- Matrices Area -->
+    <div class="matrices-area" id="matricesArea"></div>
+
+    <!-- Scalar -->
+    <div class="scalar-wrap" id="scalarWrap">
+      <span style="font-size:.75rem;color:var(--muted);font-weight:600;">Scalar value:</span>
+      <input type="number" class="scalar-input" id="scalarInput" value="2"/>
+    </div>
+
+    <div class="op-divider"></div>
+
+    <button id="calcBtn" onclick="calculate()">
+      <span class="btn-inner" id="btnInner">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Calculate
+      </span>
+    </button>
+  </div>
+
+  <!-- Result Card -->
+  <div class="card" id="resultCard">
+    <div class="result-header" id="resultHeader">Result</div>
+
+    <!-- Scalar result (det, eigenvalues) -->
+    <div class="scalar-result" id="scalarResultBox" data-op="DET" style="display:none;">
+      <div class="scalar-label" id="scalarResultLabel">Determinant</div>
+      <div class="scalar-value" id="scalarResultVal">—</div>
+      <div class="scalar-sub"  id="scalarResultSub"></div>
+    </div>
+
+    <!-- Matrix result -->
+    <div class="result-matrix-wrap" id="resultMatrixWrap" style="display:none;">
+      <div class="result-bracket">[</div>
+      <div class="result-grid" id="resultGrid"></div>
+      <div class="result-bracket">]</div>
+    </div>
+
+    <!-- Steps -->
+    <div class="steps-section">
+      <div class="steps-title">Step-by-Step Solution</div>
+      <div id="stepsContent"></div>
+    </div>
+
+    <div class="tx-badge" id="txBadge"></div>
+  </div>
+
+  <!-- Owner -->
+  <div class="owner-section">
+    <div class="owner-row">
+      <div class="owner-icon">🔐</div>
+      <div class="owner-text">
+        <div class="ok">Contract Owner · Verified on Basescan</div>
+        <div class="ov">0x70738995DA09Ef2886A1C69bBD099D5190899214</div>
+        <a class="basescan-link" href="https://basescan.org/address/0x70738995DA09Ef2886A1C69bBD099D5190899214" target="_blank" rel="noopener">View on Basescan ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Built on <span>Base</span> · Powered by <span>Ethers.js v6</span><br/>
+    <span>MatrixBase · Mathematics on the Blockchain</span>
+  </footer>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  // ── CONFIG ────────────────────────────────────────
+  const CONTRACT_ADDRESS = ""; // ← paste after deploying MatrixCalculator.sol
+  const OWNER_WALLET     = "0x70738995DA09Ef2886A1C69bBD099D5190899214";
+  const BASE_CHAIN_ID    = "0x2105";
+  const ABI = [
+    "function logOperation(string calldata op, uint256 rows, uint256 cols) external",
+    "function owner() view returns (address)"
+  ];
+
+  // ── State ─────────────────────────────────────────
+  let provider, signer, contract;
+  let currentOp = 'add';
+
+  // ── Build matrices on load ─────────────────────────
+  window.addEventListener('load', () => { buildMatrices(); autoConnect(); });
+
+  // ── Operation select ───────────────────────────────
+  function setOp(op) {
+    currentOp = op;
+    document.querySelectorAll('.op-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + op).classList.add('active');
+    updateOpUI();
+    buildMatrices();
+    document.getElementById('resultCard').style.display = 'none';
+  }
+
+  function updateOpUI() {
+    const needsB   = ['add','sub','mul'].includes(currentOp);
+    const needsSq  = ['det','inv','eigen'].includes(currentOp);
+    const sizeBEl  = document.getElementById('sizeB-label');
+    const sizeBX   = document.getElementById('sizeB-x');
+    const rowsBEl  = document.getElementById('rowsB');
+    const colsBEl  = document.getElementById('colsB');
+    const noteEl   = document.getElementById('opNote');
+
+    sizeBEl.style.display = needsB ? '' : 'none';
+    sizeBX.style.display  = needsB ? '' : 'none';
+    rowsBEl.style.display = needsB ? '' : 'none';
+    colsBEl.style.display = needsB ? '' : 'none';
+
+    const notes = {
+      add:       'Matrices A and B must have the same dimensions.',
+      sub:       'Matrices A and B must have the same dimensions.',
+      mul:       'Columns of A must equal rows of B.',
+      det:       'Matrix A must be square (n×n). Supports up to 6×6.',
+      inv:       'Matrix A must be square and non-singular (det ≠ 0).',
+      transpose: 'Transpose of A: rows become columns.',
+      eigen:     'Eigenvalues for square matrices. Exact for 2×2, approx for larger.',
+    };
+    noteEl.textContent = notes[currentOp] || '';
+
+    if (needsSq) {
+      // Force square
+      const r = document.getElementById('rowsA').value;
+      document.getElementById('colsA').value = r;
+    }
+  }
+
+  // ── Build matrix input grids ───────────────────────
+  function buildMatrices() {
+    updateOpUI();
+    const rA = Math.min(6, Math.max(1, parseInt(document.getElementById('rowsA').value) || 3));
+    const cA = Math.min(6, Math.max(1, parseInt(document.getElementById('colsA').value) || 3));
+    const rB = Math.min(6, Math.max(1, parseInt(document.getElementById('rowsB').value) || 3));
+    const cB = Math.min(6, Math.max(1, parseInt(document.getElementById('colsB').value) || 3));
+
+    const needsB = ['add','sub','mul'].includes(currentOp);
+    const area   = document.getElementById('matricesArea');
+
+    let html = makeMatrixBlock('A', rA, cA);
+    if (needsB) {
+      const sym = currentOp === 'add' ? '+' : currentOp === 'sub' ? '−' : '×';
+      html += `<div class="op-symbol">${sym}</div>`;
+      html += makeMatrixBlock('B', rB, cB);
+    }
+    area.innerHTML = html;
+  }
+
+  function makeMatrixBlock(name, rows, cols) {
+    let cells = '';
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        cells += `<input type="number" class="cell" id="m${name}_${r}_${c}" value="0" step="any"/>`;
+      }
+    }
+    return `
+      <div class="matrix-block">
+        <div class="matrix-block-label">Matrix ${name} (${rows}×${cols})</div>
+        <div class="matrix-grid-wrap">
+          <span class="bracket">[</span>
+          <div class="matrix-grid" style="grid-template-columns:repeat(${cols},1fr)">
+            ${cells}
+          </div>
+          <span class="bracket">]</span>
+        </div>
+      </div>`;
+  }
+
+  // ── Read matrix from inputs ────────────────────────
+  function readMatrix(name, rows, cols) {
+    const m = [];
+    for (let r = 0; r < rows; r++) {
+      m.push([]);
+      for (let c = 0; c < cols; c++) {
+        m[r].push(parseFloat(document.getElementById(`m${name}_${r}_${c}`).value) || 0);
+      }
+    }
+    return m;
+  }
+
+  // ── Display result matrix ──────────────────────────
+  function showMatrixResult(mat) {
+    const rows = mat.length, cols = mat[0].length;
+    document.getElementById('scalarResultBox').style.display    = 'none';
+    document.getElementById('resultMatrixWrap').style.display   = 'flex';
+    const grid = document.getElementById('resultGrid');
+    grid.style.gridTemplateColumns = `repeat(${cols},1fr)`;
+    grid.innerHTML = mat.map(row =>
+      row.map(v => `<div class="result-cell">${fmt(v)}</div>`).join('')
+    ).join('');
+  }
+
+  function showScalarResult(label, val, sub, opLabel) {
+    document.getElementById('resultMatrixWrap').style.display   = 'none';
+    const box = document.getElementById('scalarResultBox');
+    box.style.display = 'block';
+    box.setAttribute('data-op', opLabel || label);
+    document.getElementById('scalarResultLabel').textContent = label;
+    document.getElementById('scalarResultVal').textContent   = typeof val === 'number' ? fmt(val) : val;
+    document.getElementById('scalarResultSub').textContent   = sub || '';
+  }
+
+  // ── Number formatter ───────────────────────────────
+  function fmt(v) {
+    if (Math.abs(v) < 1e-10) return '0';
+    if (Math.abs(v) >= 1e10 || (Math.abs(v) < 1e-4 && v !== 0)) return v.toExponential(4);
+    return parseFloat(v.toFixed(6)).toString();
+  }
+
+  // ── Step builder ───────────────────────────────────
+  function addStep(num, text, math) {
+    return `<div class="step-item">
+      <span class="step-num">${num}</span>
+      ${text}${math ? ` <span class="step-math">${math}</span>` : ''}
+    </div>`;
+  }
+
+  // ══════════════════════════════════════════════════
+  //  MATRIX MATH LIBRARY
+  // ══════════════════════════════════════════════════
+
+  function matAdd(A, B) {
+    return A.map((row,r) => row.map((v,c) => v + B[r][c]));
+  }
+  function matSub(A, B) {
+    return A.map((row,r) => row.map((v,c) => v - B[r][c]));
+  }
+  function matMul(A, B) {
+    const rA = A.length, cA = A[0].length, cB = B[0].length;
+    const C = Array.from({length:rA}, () => Array(cB).fill(0));
+    for (let i=0;i<rA;i++) for (let k=0;k<cA;k++) for (let j=0;j<cB;j++)
+      C[i][j] += A[i][k]*B[k][j];
+    return C;
+  }
+  function matTranspose(A) {
+    return A[0].map((_,c) => A.map(row => row[c]));
+  }
+
+  // Determinant (recursive cofactor expansion)
+  function matDet(A) {
+    const n = A.length;
+    if (n === 1) return A[0][0];
+    if (n === 2) return A[0][0]*A[1][1] - A[0][1]*A[1][0];
+    let det = 0;
+    for (let c=0;c<n;c++) {
+      det += (c%2===0?1:-1) * A[0][c] * matDet(minor(A,0,c));
+    }
+    return det;
+  }
+
+  function minor(A, row, col) {
+    return A.filter((_,r) => r!==row).map(r => r.filter((_,c) => c!==col));
+  }
+
+  // Inverse via adjugate / det
+  function matInverse(A) {
+    const n   = A.length;
+    const det = matDet(A);
+    if (Math.abs(det) < 1e-12) return null;
+
+    // Cofactor matrix
+    const cof = A.map((row,r) =>
+      row.map((_,c) => ((r+c)%2===0?1:-1) * matDet(minor(A,r,c)))
+    );
+    // Adjugate = transpose of cofactor
+    const adj = matTranspose(cof);
+    return adj.map(row => row.map(v => v / det));
+  }
+
+  // Eigenvalues
+  // Exact for 2×2, QR iteration for larger
+  function matEigen(A) {
+    const n = A.length;
+    if (n === 1) return [A[0][0]];
+
+    if (n === 2) {
+      // λ² - tr(A)λ + det(A) = 0
+      const tr  = A[0][0] + A[1][1];
+      const det = matDet(A);
+      const disc= tr*tr - 4*det;
+      if (disc < 0) {
+        // Complex
+        const re = tr/2, im = Math.sqrt(-disc)/2;
+        return [`${fmt(re)}+${fmt(im)}i`, `${fmt(re)}-${fmt(im)}i`];
+      }
+      return [(tr + Math.sqrt(disc))/2, (tr - Math.sqrt(disc))/2];
+    }
+
+    // QR algorithm (power iteration approx for up to 6×6)
+    // Returns real eigenvalue approximations
+    let M = A.map(r => [...r]);
+    for (let iter=0; iter<200; iter++) {
+      const {Q, R} = qrDecomp(M);
+      M = matMul(R, Q);
+    }
+    // Eigenvalues are on diagonal
+    return M.map((row,i) => row[i]);
+  }
+
+  // QR decomposition (Gram-Schmidt)
+  function qrDecomp(A) {
+    const n = A.length;
+    const Q = Array.from({length:n}, () => Array(n).fill(0));
+    const R = Array.from({length:n}, () => Array(n).fill(0));
+    const cols = A[0].map((_,c) => A.map(r => r[c]));
+    const u = [];
+
+    for (let j=0;j<n;j++) {
+      let v = [...cols[j]];
+      for (let i=0;i<j;i++) {
+        const proj = dot(u[i], cols[j]) / dot(u[i], u[i]);
+        v = v.map((x,k) => x - proj*u[i][k]);
+      }
+      u.push(v);
+      const norm = Math.sqrt(dot(v,v)) || 1;
+      for (let i=0;i<n;i++) Q[i][j] = v[i]/norm;
+    }
+    // R = Qᵀ A
+    for (let i=0;i<n;i++) for (let j=0;j<n;j++)
+      for (let k=0;k<n;k++) R[i][j] += Q[k][i]*A[k][j];
+    return {Q, R};
+  }
+
+  function dot(a,b) { return a.reduce((s,v,i) => s+v*b[i], 0); }
+
+  // ══════════════════════════════════════════════════
+  //  MAIN CALCULATE
+  // ══════════════════════════════════════════════════
+  async function calculate() {
+    const rA = parseInt(document.getElementById('rowsA').value);
+    const cA = parseInt(document.getElementById('colsA').value);
+    const rB = parseInt(document.getElementById('rowsB').value);
+    const cB = parseInt(document.getElementById('colsB').value);
+
+    setBtnLoading(true);
+    let steps = '';
+
+    try {
+      const A = readMatrix('A', rA, cA);
+      document.getElementById('resultCard').style.display = 'block';
+      document.getElementById('resultHeader').textContent =
+        { add:'Addition Result', sub:'Subtraction Result', mul:'Multiplication Result',
+          det:'Determinant', inv:'Inverse Matrix', transpose:'Transpose', eigen:'Eigenvalues' }[currentOp];
+
+      // ── Addition ──────────────────────────────────
+      if (currentOp === 'add') {
+        if (rA!==rB || cA!==cB) { showToast('Matrices must be same size!','error'); setBtnLoading(false); return; }
+        const B = readMatrix('B', rB, cB);
+        const C = matAdd(A, B);
+        showMatrixResult(C);
+        steps += addStep(1,'Identify matrices A and B — must have same dimensions.',`${rA}×${cA}`);
+        steps += addStep(2,'Add each element: C[i][j] = A[i][j] + B[i][j]','Cᵢⱼ = Aᵢⱼ + Bᵢⱼ');
+        steps += addStep(3,`Result is a ${rA}×${cA} matrix.`,'');
+
+      // ── Subtraction ───────────────────────────────
+      } else if (currentOp === 'sub') {
+        if (rA!==rB || cA!==cB) { showToast('Matrices must be same size!','error'); setBtnLoading(false); return; }
+        const B = readMatrix('B', rB, cB);
+        const C = matSub(A, B);
+        showMatrixResult(C);
+        steps += addStep(1,'Identify matrices A and B — must have same dimensions.',`${rA}×${cA}`);
+        steps += addStep(2,'Subtract each element: C[i][j] = A[i][j] − B[i][j]','Cᵢⱼ = Aᵢⱼ − Bᵢⱼ');
+        steps += addStep(3,`Result is a ${rA}×${cA} matrix.`,'');
+
+      // ── Multiplication ────────────────────────────
+      } else if (currentOp === 'mul') {
+        if (cA!==rB) { showToast(`Columns of A (${cA}) must equal rows of B (${rB})!`,'error'); setBtnLoading(false); return; }
+        const B = readMatrix('B', rB, cB);
+        const C = matMul(A, B);
+        showMatrixResult(C);
+        steps += addStep(1,`A is ${rA}×${cA}, B is ${rB}×${cB}.`,`Result: ${rA}×${cB}`);
+        steps += addStep(2,'Each element: C[i][j] = sum of A[i][k] × B[k][j] for all k.','Cᵢⱼ = Σ Aᵢₖ·Bₖⱼ');
+        steps += addStep(3,`Performed ${rA*cB} dot products of length ${cA}.`,'');
+
+      // ── Determinant ───────────────────────────────
+      } else if (currentOp === 'det') {
+        if (rA!==cA) { showToast('Matrix must be square!','error'); setBtnLoading(false); return; }
+        const det = matDet(A);
+        showScalarResult('Determinant', det, `det(A) for ${rA}×${rA} matrix`, 'det');
+        steps += addStep(1,`Matrix is ${rA}×${rA} — determinant exists.`,'');
+        if (rA===2) {
+          steps += addStep(2,'For 2×2: det = ad − bc','det = a·d − b·c');
+          steps += addStep(3,`det = ${fmt(A[0][0])}×${fmt(A[1][1])} − ${fmt(A[0][1])}×${fmt(A[1][0])} = ${fmt(det)}`,'');
+        } else {
+          steps += addStep(2,'Cofactor expansion along first row.','det = Σ (-1)^(i+j) · a₀ⱼ · Mᵢⱼ');
+          steps += addStep(3,`Recursive minor computation for ${rA}×${rA} matrix.`,'');
+          steps += addStep(4,`det(A) = ${fmt(det)}`,'');
+        }
+        if (Math.abs(det) < 1e-10) steps += addStep(5,'⚠️ det ≈ 0 → matrix is singular, no inverse exists!','');
+        else steps += addStep(rA===2?4:5, `Matrix is invertible since det ≠ 0.`,'');
+
+      // ── Inverse ───────────────────────────────────
+      } else if (currentOp === 'inv') {
+        if (rA!==cA) { showToast('Matrix must be square!','error'); setBtnLoading(false); return; }
+        const det = matDet(A);
+        if (Math.abs(det) < 1e-10) { showToast('Matrix is singular — no inverse!','error'); setBtnLoading(false); return; }
+        const inv = matInverse(A);
+        showMatrixResult(inv);
+        steps += addStep(1,`Matrix is ${rA}×${rA}. det(A) = ${fmt(det)}.`,'');
+        steps += addStep(2,'Compute cofactor matrix C where Cᵢⱼ = (−1)^(i+j) · Mᵢⱼ','Cofactor expansion');
+        steps += addStep(3,'Adjugate = transpose of cofactor matrix.','adj(A) = Cᵀ');
+        steps += addStep(4,`Inverse = adj(A) / det(A) = adj(A) / ${fmt(det)}.`,'A⁻¹ = adj(A)/det(A)');
+        steps += addStep(5,'Verify: A × A⁻¹ = Identity matrix.','A·A⁻¹ = I');
+
+      // ── Transpose ─────────────────────────────────
+      } else if (currentOp === 'transpose') {
+        const T = matTranspose(A);
+        showMatrixResult(T);
+        steps += addStep(1,`Original matrix: ${rA}×${cA}. Transpose will be ${cA}×${rA}.`,'');
+        steps += addStep(2,'Swap rows and columns: Tᵢⱼ = Aⱼᵢ','Tᵢⱼ = Aⱼᵢ');
+        steps += addStep(3,`Result: ${cA}×${rA} matrix.`,'');
+        if (rA===cA) {
+          const det = matDet(A);
+          steps += addStep(4,`Square matrix: det(Aᵀ) = det(A) = ${fmt(det)}.`,'det(Aᵀ) = det(A)');
+        }
+
+      // ── Eigenvalues ───────────────────────────────
+      } else if (currentOp === 'eigen') {
+        if (rA!==cA) { showToast('Matrix must be square!','error'); setBtnLoading(false); return; }
+        if (rA > 6)  { showToast('Max 6×6 for eigenvalues','error'); setBtnLoading(false); return; }
+        const eigs = matEigen(A);
+        const tr   = A.reduce((s,row,i) => s+row[i], 0);
+        const det  = matDet(A);
+        const eigStr = eigs.map((e,i) => `λ${i+1} = ${typeof e==='number'?fmt(e):e}`).join(', ');
+        showScalarResult('Eigenvalues (λ)', eigStr, `Characteristic equation for ${rA}×${rA}`, 'λ');
+        steps += addStep(1,`Matrix is ${rA}×${rA}. Trace = ${fmt(tr)}, det = ${fmt(det)}.`,'');
+        if (rA===2) {
+          steps += addStep(2,'Characteristic equation: λ² − tr(A)·λ + det(A) = 0','λ² − tr·λ + det = 0');
+          steps += addStep(3,`λ² − ${fmt(tr)}λ + ${fmt(det)} = 0`,'Quadratic formula');
+          steps += addStep(4,`Discriminant = tr² − 4·det = ${fmt(tr*tr-4*det)}`,'Δ = tr² − 4det');
+          steps += addStep(5,eigStr,'');
+        } else {
+          steps += addStep(2,'Characteristic polynomial: det(A − λI) = 0.','det(A − λI) = 0');
+          steps += addStep(3,'QR iteration algorithm applied (200 iterations).','QR decomposition');
+          steps += addStep(4,'Eigenvalues converge to diagonal of iterated matrix.','');
+          steps += addStep(5,eigStr,'');
+        }
+      }
+
+      document.getElementById('stepsContent').innerHTML = steps;
+      document.getElementById('resultCard').scrollIntoView({ behavior:'smooth', block:'nearest' });
+
+      // Log on-chain
+      if (contract && signer) {
+        try {
+          const tx = await contract.logOperation(currentOp, rA, cA);
+          await tx.wait();
+          const badge = document.getElementById('txBadge');
+          badge.style.display = 'block';
+          badge.innerHTML = `✓ Logged on Base · <a href="https://basescan.org/tx/${(await tx.wait()).hash}" target="_blank">Basescan ↗</a>`;
+          showToast('On-chain log confirmed! ✓','success');
+        } catch(_) { showToast('Calculated! Deploy contract for on-chain logging.',''); }
+      } else {
+        showToast('Calculation complete! ✓','success');
+      }
+
+    } catch(e) {
+      showToast(e.message||'Calculation error','error');
+    }
+    setBtnLoading(false);
+  }
+
+  // ── Wallet ─────────────────────────────────────────
+  async function connectWallet() {
+    if (!window.ethereum) { showToast('Please install MetaMask!','error'); return; }
+    try {
+      document.getElementById('connectBtn').disabled    = true;
+      document.getElementById('connectBtn').textContent = 'Connecting…';
+      provider = new ethers.BrowserProvider(window.ethereum);
+      await provider.send("eth_requestAccounts",[]);
+      try {
+        await provider.send("wallet_switchEthereumChain",[{chainId:BASE_CHAIN_ID}]);
+      } catch(e) {
+        if (e.code===4902) await provider.send("wallet_addEthereumChain",[{
+          chainId:BASE_CHAIN_ID, chainName:"Base",
+          nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
+          rpcUrls:["https://mainnet.base.org"],
+          blockExplorerUrls:["https://basescan.org"]
+        }]);
+      }
+      signer = await provider.getSigner();
+      const addr = await signer.getAddress();
+      if (CONTRACT_ADDRESS) contract = new ethers.Contract(CONTRACT_ADDRESS,ABI,signer);
+      document.getElementById('dot').classList.add('on');
+      const el = document.getElementById('walletAddr');
+      el.textContent = addr.slice(0,6)+'...'+addr.slice(-4);
+      el.classList.add('connected');
+      document.getElementById('connectBtn').textContent      = 'Connected ✓';
+      document.getElementById('connectBtn').style.background = 'var(--accent)';
+      document.getElementById('signPanel').classList.add('visible');
+      showToast('Connected to Base! ✓','success');
+    } catch(e) {
+      document.getElementById('connectBtn').disabled    = false;
+      document.getElementById('connectBtn').textContent = 'Connect Wallet';
+      showToast(e.message||'Connection failed','error');
+    }
+  }
+
+  async function signOwnership() {
+    if (!signer) { showToast('Connect wallet first.','error'); return; }
+    const btn = document.getElementById('signBtn');
+    btn.disabled = true; btn.textContent = 'Signing…';
+    try {
+      const addr    = await signer.getAddress();
+      const dappUrl = window.location.href;
+      const message = `Hello mathematics let's try it.. ${dappUrl}`;
+      const signature = await signer.signMessage(message);
+      document.getElementById('sigMessage').textContent = message;
+      document.getElementById('sigWallet').textContent  = addr;
+      document.getElementById('sigHash').textContent    = signature;
+      document.getElementById('bsVerifyLink').href      = `https://basescan.org/address/${addr}`;
+      document.getElementById('sigBox').classList.add('visible');
+      showToast('Signed! ✓ Copy your signature hash.','success');
+      btn.textContent = '✅ Signed! Sign Again'; btn.disabled = false;
+    } catch(e) {
+      btn.textContent = 'Sign Message with My Wallet'; btn.disabled = false;
+      showToast(e.code===4001?'Rejected.':(e.message||'Sign failed'),'error');
+    }
+  }
+
+  function copyText(id) {
+    navigator.clipboard.writeText(document.getElementById(id).textContent)
+      .then(()=>showToast('Copied! ✓','success'))
+      .catch(()=>showToast('Copy failed.','error'));
+  }
+
+  function setBtnLoading(on) {
+    const btn = document.getElementById('calcBtn');
+    btn.disabled = on;
+    document.getElementById('btnInner').innerHTML = on
+      ? '<span class="spinner"></span> Calculating…'
+      : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Calculate`;
+  }
+
+  let toastTimer;
+  function showToast(msg, type='') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className   = 'show '+(type==='error'?'error':type==='success'?'success':'');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>{ t.className=''; }, 3500);
+  }
+
+  async function autoConnect() {
+    if (window.ethereum) {
+      try {
+        const accounts = await window.ethereum.request({method:'eth_accounts'});
+        if (accounts.length>0) connectWallet();
+      } catch(_) {}
+    }
+  }
+</script>
+</body>
+</html>
